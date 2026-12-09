@@ -141,6 +141,9 @@
 
   .box{grid-row:3;position:relative;min-height:0;overflow:hidden;}
   .clip{position:relative;height:100%;overflow:hidden;}
+  /* 줄글 다 보이기: 자르지 않고, 넘치면 캔버스가 아래로 늘어난다 (가로·위쪽 배치는 그대로, 최소 높이는 1080) */
+  .card.grow{height:auto;min-height:1080px;grid-template-rows:var(--imgh,375px) auto auto;}
+  .card.grow .box,.card.grow .clip{overflow:visible;height:auto;}
   .sheet{font-family:var(--tx-font);font-size:var(--fs,20px);line-height:var(--lh,1.8);letter-spacing:var(--ls,0px);
     color:var(--ink-c,#1a1a1a);text-align:var(--align,justify);word-break:var(--wb,break-all);overflow-wrap:break-word;
     transform-origin:left top;}
@@ -250,6 +253,8 @@
           <div class="f"><div class="lab">그림 모서리 둥글기 <span>(0이면 각진 모서리)</span></div><div class="range"><input type="range" id="rad" min="0" max="60" step="1" value="16"><output></output></div></div>
           <div class="f"><div class="lab">그림 ↔ 이름</div><div class="range"><input type="range" id="nmTop" min="0" max="80" step="1" value="30"><output></output></div></div>
           <div class="f"><div class="lab">이름 ↔ 줄글</div><div class="range"><input type="range" id="nmBot" min="0" max="80" step="1" value="22"><output></output></div></div>
+          <label class="chk" style="margin-top:4px"><input type="checkbox" id="grow">줄글 다 보이기 <span style="color:var(--ink-3)">(안 자르고 캔버스를 아래로 늘림)</span></label>
+          <p class="hint" id="sizeNote"></p>
         </div>
         <div class="sec">
           <p class="cap">색</p>
@@ -441,6 +446,7 @@ function applyVars(){
   s.setProperty('--mgx', mgx+'px');
   s.setProperty('--mgy', mgy+'px');
   s.setProperty('--gap', gap+'px');
+  card.classList.toggle('grow', $('grow').checked);
   s.setProperty('--colw', colW+'px');
   s.setProperty('--imgh', imgH+'px');
   // 그림 캔버스도 같은 비율로 (긴 변 1200)
@@ -501,6 +507,11 @@ function drawArt(c){
 function clipLines(c){
   var clip=c.clip, sheet=c.sheet;
   clip.style.height='';
+  if(card.classList.contains('grow')){
+    var m0=c.q('fit'); m0.className='fitmsg';
+    m0.textContent=sheet.textContent.trim() ? '줄글이 다 보여요 (자르지 않음)' : '';
+    sizeNote(); return;
+  }
   var k=card.getBoundingClientRect().width/CW || 1;
   var top=clip.getBoundingClientRect().top;
   var limit=clip.clientHeight;
@@ -534,7 +545,7 @@ function draw(){
   applyVars();
   chars.forEach(function(c){ drawName(c); drawText(c); drawArt(c); });
   outs();
-  fit();
+  fit(); sizeNote();
   cancelAnimationFrame(raf);
   raf=requestAnimationFrame(function(){ chars.forEach(clipLines); });
   save();
@@ -636,13 +647,14 @@ RANGES.forEach(function(id){ $(id).addEventListener('input',draw); });
 COLORS.forEach(function(id){ $(id).addEventListener('input',draw); });
 ['font','nmFont'].forEach(function(id){ $(id).addEventListener('change',draw); });
 $('smartQ').addEventListener('change',draw);
+$('grow').addEventListener('change',draw);
 
 /* ---------------- 저장 (이 브라우저에만) ---------------- */
 var saveT=0;
 function save(){
   clearTimeout(saveT);
   saveT=setTimeout(function(){
-    var d={v:{}, segs:segs, font:$('font').value, nmFont:$('nmFont').value, smartQ:$('smartQ').checked, ch:[]};
+    var d={v:{}, segs:segs, font:$('font').value, nmFont:$('nmFont').value, smartQ:$('smartQ').checked, grow:$('grow').checked, ch:[]};
     RANGES.concat(COLORS).forEach(function(id){ d.v[id]=$(id).value; });
     chars.forEach(function(c){
       d.ch.push({name:c.q('name').value, sub:c.q('sub').value, text:c.q('text').value, nmAlign:c.nmAlign,
@@ -664,6 +676,7 @@ function load(){
   if(d.font) $('font').value=d.font;
   if(d.nmFont) $('nmFont').value=d.nmFont;
   if(typeof d.smartQ==='boolean') $('smartQ').checked=d.smartQ;
+  if(typeof d.grow==='boolean') $('grow').checked=d.grow;
   var waits=[];
   (d.ch||[]).forEach(function(x,i){
     var c=chars[i]; if(!c||!x) return;
@@ -712,9 +725,16 @@ function fit(){
   var room=st.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);
   // 넓은 화면에선 카드 전체가 한눈에 보이게 높이에도 맞춘다 (미리보기 칸은 화면 위에 붙어 있다)
   var roomH=window.innerHeight-32-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom)-2;
-  var k=Math.min(1, room/CW, window.innerWidth>980 ? Math.max(0.3, roomH/CH) : 1);
+  var h=card.offsetHeight||CH;
+  var k=Math.min(1, room/CW, window.innerWidth>980 ? Math.max(0.3, roomH/Math.max(CH,h)) : 1);
   $('scale').style.transform='scale('+k+')';
-  $('fit').style.width=(CW*k)+'px'; $('fit').style.height=(CH*k)+'px';
+  $('fit').style.width=(CW*k)+'px'; $('fit').style.height=(h*k)+'px';
+}
+function sizeNote(){
+  var h=card.offsetHeight||CH;
+  $('sizeNote').textContent = card.classList.contains('grow')
+    ? '지금 캔버스 '+CW+' × '+h+(h>CH?' (글 때문에 '+(h-CH)+'px 늘어남)':' (늘어나지 않음)')+' · PNG는 2배'
+    : '';
 }
 window.addEventListener('resize',function(){ fit(); requestAnimationFrame(function(){ chars.forEach(clipLines); }); });
 
@@ -759,7 +779,8 @@ function shoot(cb){
     });
     bak.push([card,card.getAttribute('style')]);
     card.style.setProperty('background','transparent');
-    html2canvas(card,{scale:2,backgroundColor:null,useCORS:true,logging:false,width:CW,height:CH,scrollX:0,scrollY:0})
+    var EH=card.offsetHeight||CH;
+    html2canvas(card,{scale:2,backgroundColor:null,useCORS:true,logging:false,width:CW,height:EH,scrollX:0,scrollY:0})
     .then(function(txt){
       var k=txt.width/CW, out=document.createElement('canvas');
       out.width=txt.width; out.height=txt.height;
@@ -798,7 +819,7 @@ load().then(function(){
   if(document.fonts && document.fonts.ready) document.fonts.ready.then(draw);
   if(document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone',function(){ draw(); });
 });
-if(window.ResizeObserver) new ResizeObserver(function(){ fit(); }).observe($('stage'));
+if(window.ResizeObserver){ var ro=new ResizeObserver(function(){ fit(); sizeNote(); }); ro.observe($('stage')); ro.observe(card); }
 })();
 </script>
 </body>
